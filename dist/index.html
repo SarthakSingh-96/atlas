@@ -1,4 +1,60 @@
 <!doctype html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Atlas — Find your next place</title><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><link rel="stylesheet" href="style.css"></head>
-<body><header><a class="brand" href="/">◈ <span>atlas<span class="dot">.</span></span></a><nav><button class="nav active" id="explore">Explore</button><button class="nav" id="saved">Saved companies <span id="saved-count">0</span></button></nav><span class="preview">EARLY EXPLORER</span></header>
-<main><aside><div class="intro"><span class="eyebrow">A WORLD OF POSSIBILITY</span><h1>Your next chapter.<br>Find it on the map.</h1><p>Discover companies and opportunities<br>in the places you want to be.</p></div><div class="searchbox"><span>⌕</span><input id="search" placeholder="Company, city, or job title" aria-label="Search companies, cities or jobs"><kbd>/</kbd></div><div class="filters"><select id="industry" aria-label="Industry"><option value="">All industries</option><option>Technology</option><option>Finance</option><option>Design</option><option>Climate</option></select><select id="region" aria-label="Region"><option value="">Worldwide</option><option>North America</option><option>Europe</option><option>Asia Pacific</option></select></div><div class="toggle-row"><label><input type="checkbox" id="hiring"> Only show offices with sample jobs</label></div><div class="results-heading"><h2 id="results-count"></h2><button id="reset">Reset filters ↗</button></div><div id="results"></div><div class="aside-footer"><span class="status-dot"></span> Demo dataset · openings are illustrative</div></aside><section class="map-wrap"><div id="map" aria-label="Interactive company location map"></div><div class="map-heading"><span class="status-dot"></span> EXPLORE THE WORLD <span id="map-count"></span></div><div class="map-key"><span class="pin-dot"></span> Company office <span class="job-dot"></span> Sample jobs available</div><div class="map-note">Big ideas happen everywhere.</div><section id="detail" hidden aria-label="Company office details"></section><div id="map-error" hidden>Map could not load. You can still explore companies using the list.</div></section></main><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="app.js"></script></body></html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#12315c"><meta name="description" content="Discover companies, local businesses, and your next favorite place. Explore the world with Atlas."><title>Atlas — A world worth exploring</title><link rel="stylesheet" href="vendor/leaflet.css"><link rel="stylesheet" href="vendor/MarkerCluster.css"><link rel="stylesheet" href="vendor/MarkerCluster.Default.css"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="porchfest.css?v=1"></head>
+<body><dialog id="marker-dialog" class="location-dialog marker-dialog" aria-labelledby="marker-title" aria-describedby="marker-description"><span class="eyebrow">YOUR MAP IDENTITY</span><h2 id="marker-title">Pick your superhero.</h2><p id="marker-description">A glowing emblem for your shared location. Choose a Marvel or DC hero, or bring your own logo.</p><div class="marker-preview-row"><span id="marker-preview" class="hero-beacon"></span><div><strong id="marker-preview-name">Spider-Man</strong><span>Your location marker</span></div><label class="marker-color-label">Glow color<input id="marker-color" type="color" value="#e32839" aria-label="Marker glow color"></label></div><div class="hero-search-controls"><input id="marker-search" type="search" placeholder="Find your hero…" aria-label="Find a superhero"><select id="marker-universe" aria-label="Filter superhero universe"><option value="">Marvel + DC</option><option value="Marvel">Marvel</option><option value="DC">DC</option></select></div><p id="marker-result-count" class="marker-count" role="status"></p><div id="marker-options" class="hero-grid" role="group" aria-label="Superhero logos"></div><div class="marker-upload-row"><label for="marker-upload">Bring your own logo<span>PNG, JPG, WebP or SVG · up to 150 KB</span></label><input id="marker-upload" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" aria-label="Upload your own marker logo"></div><p id="marker-status" role="status" aria-live="polite"></p><div class="marker-footer"><button id="marker-reset" class="location-secondary" type="button">Reset to Spider-Man</button><button id="marker-done" class="location-primary" type="button">Done</button></div></dialog><dialog id="interest-dialog" class="location-dialog interest-dialog" aria-labelledby="interest-title" aria-describedby="interest-description"><span class="eyebrow">YOUR INTERESTS</span><h2 id="interest-title">What would you like to discover?</h2><p id="interest-description">Choose the categories you want to see on your map.</p><div id="interest-options" class="interest-options" role="group" aria-label="Choose categories"></div><p id="interest-status" role="status" aria-live="polite"></p><button id="interest-apply" class="location-primary" type="button">Continue</button><button id="interest-all" class="location-secondary" type="button">Show all categories</button><button id="interest-cancel" class="location-skip" type="button" hidden>Cancel</button></dialog><dialog id="location-dialog" class="location-dialog" aria-labelledby="location-title" aria-describedby="location-description"><div class="location-symbol" aria-hidden="true">◎</div><span class="eyebrow">YOUR STARTING POINT</span><h2 id="location-title">Where should we explore?</h2><p id="location-description">Use your current location to find nearby companies, or choose a city yourself.</p><button id="use-location" class="location-primary" type="button">Use my current location</button><button id="enter-location" class="location-secondary" type="button">Enter a city instead</button><p id="location-status" role="status" aria-live="polite">Your browser will ask for permission when you use your current location.</p><div id="location-manual" hidden><form id="starting-form"><label for="starting-city">City or city and country</label><div class="starting-input"><input id="starting-city" placeholder="For example, Mumbai or Paris, France" autocomplete="off" aria-controls="starting-results"><button type="submit">Go</button></div></form><div id="starting-results" aria-label="Matching starting locations"></div><small>Place lookup by <a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a></small></div><button id="location-cancel" class="location-secondary" type="button" hidden>Keep my current location</button><button id="skip-location" class="location-skip" type="button">Skip and explore New York →</button></dialog><header><a class="brand" href="/">◈ <span>atlas<span class="dot">.</span></span></a><nav><button class="nav active" id="explore">Explore</button><button class="nav" id="saved">Saved companies <span id="saved-count">0</span></button></nav><span class="preview">EARLY EXPLORER</span></header>
+<a class="skip-link" href="#city-search">Skip to search</a>
+<main>
+  <aside aria-label="Find companies and places">
+    <div class="intro">
+      <div class="atlas-badge">
+        <span class="badge-stars" aria-hidden="true">★★★</span>
+        <h1>Atlas</h1>
+        <span class="badge-caption">Your next place awaits</span>
+      </div>
+      <div class="masthead-flag">
+        <span class="flag-stars" aria-hidden="true">★★★</span>
+        <p class="masthead-ribbon">Places. People. Possibility.</p>
+        <p class="masthead-ribbon">Around the corner &amp; beyond ↗</p>
+      </div>
+    </div>
+    <div class="discovery-panel">
+      <div class="panel-intro"><span class="status-dot" aria-hidden="true"></span><h2>Find your next place</h2></div>
+      <p class="panel-subtitle">Good discoveries start with a little exploring.</p>
+      <div class="city-picker main-place-search">
+        <form id="city-form" class="searchbox" role="search">
+          <span aria-hidden="true">⌕</span>
+          <input id="city-search" placeholder="Search companies or places" aria-label="Search companies or places" autocomplete="off" aria-controls="city-results" aria-expanded="false" aria-autocomplete="list">
+          <button type="submit" aria-label="Search companies or places">→</button><kbd aria-hidden="true">/</kbd>
+        </form>
+        <div id="city-results" hidden aria-label="Matching companies and places" role="region" aria-live="polite"></div>
+      </div>
+      <input id="search" type="hidden" value="">
+      <div class="filters">
+        <select id="industry" aria-label="Filter by business category"><option value="">All categories</option></select>
+        <select id="region" aria-label="Jump to city">
+          <option value="world">Explore the world</option><option value="custom" disabled>Your chosen location</option>
+          <option value="sf">San Francisco</option><option value="ny" selected>New York</option><option value="london">London</option>
+          <option value="berlin">Berlin</option><option value="bengaluru">Bengaluru</option><option value="singapore">Singapore</option>
+          <option value="tokyo">Tokyo</option><option value="sydney">Sydney</option>
+        </select>
+      </div>
+      <div class="category-actions"><button id="edit-interests" type="button">Choose categories</button><button id="change-location" type="button">Change location</button></div>
+      <button id="customize-marker" class="marker-customize" type="button"><span id="marker-mini" class="hero-choice-icon" aria-hidden="true"></span><span>Your map logo<strong id="marker-name">Spider-Man</strong></span><span class="marker-edit">Customize ↗</span></button>
+      <div class="toggle-row"><label><input type="checkbox" id="include-shops" checked> Include places without a website</label></div>
+      <button id="load-area" class="load-area" type="button">Refresh this area ↗</button>
+      <p id="preference-status" role="status" aria-live="polite" hidden></p>
+      <p id="data-status" role="status" aria-live="polite">Choose a starting point to explore.</p>
+      <div class="results-heading"><h2 id="results-count"></h2><button id="reset" type="button">Reset filters ↗</button></div>
+      <div id="results"></div>
+      <div class="aside-footer"><span class="status-dot" aria-hidden="true"></span>Company locations · Multiple sources</div>
+    </div>
+  </aside>
+  <section class="map-wrap" aria-label="Explore the map">
+    <div id="map" aria-label="Interactive company location map"></div>
+    <div class="map-heading"><span class="status-dot" aria-hidden="true"></span>EXPLORE THE WORLD <span id="map-count"></span></div>
+    <div class="map-key"><span class="pin-dot" aria-hidden="true"></span>Location / cluster count</div>
+    <div class="map-note">Every circle is a new discovery. Click to explore its locations.</div>
+    <section id="detail" hidden aria-label="Company office details"></section>
+    <div id="map-error" hidden>Map could not load. You can still explore companies using the list.</div>
+  </section>
+</main>
+<script src="vendor/leaflet.js"></script><script src="vendor/leaflet.markercluster.js"></script><script src="categories.js?v=1"></script><script src="heroes.js?v=1"></script><script src="explorer.js?v=21"></script></body></html>
