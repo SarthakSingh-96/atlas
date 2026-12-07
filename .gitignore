@@ -4,5 +4,8 @@ node_modules/
 data/imports/
 data/global/
 data/company-index.sqlite*
+data/jobs.sqlite*
+data/job-discovery.sqlite*
+data/server.*.log
 data/cities/*.zip
 *.tar.gz

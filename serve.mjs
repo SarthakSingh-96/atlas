@@ -7,6 +7,10 @@ import { searchCities } from './cities.mjs';
 import { searchPlaces } from './places.mjs';
 import { hybridSearch } from './hybrid-search.mjs';
 import { companyIndex, searchFold } from './company-search.mjs';
+import { createJobsService } from './jobs-service.mjs';
+import { createJobsHandler } from './jobs-api.mjs';
+const jobsService=createJobsService({getLocations:async context=>{const result=await companyIndex.search(context.company,{companyId:context.companyId,limit:100});return result.total<=100?result.companies:[];}});jobsService.start();
+const jobsHandler=createJobsHandler({companyIndex,getService:()=>jobsService});
 const root = resolve('dist');
 const types = {'.html':'text/html; charset=utf-8','.css':'text/css','.js':'application/javascript'};
 http.createServer(async (req,res) => {
@@ -14,6 +18,7 @@ http.createServer(async (req,res) => {
     const url = new URL(req.url,'http://localhost');
     const pathname = decodeURIComponent(url.pathname);
     const controller=new AbortController();res.on('close',()=>{if(!res.writableFinished)controller.abort();});
+    if(await jobsHandler(req,res,url))return;
     if(pathname==='/api/company-suggestions'){
       if(req.method!=='GET'){res.writeHead(405).end();return;}
       const query=(url.searchParams.get('q')||'').trim().slice(0,120);
@@ -86,4 +91,4 @@ http.createServer(async (req,res) => {
     const data = await readFile(file);
     res.writeHead(200,{'Content-Type':types[extname(file)]||'application/octet-stream','Cache-Control':'no-cache'}).end(data);
   } catch { res.writeHead(404).end('Not found'); }
-}).listen(3000,'127.0.0.1',()=>console.log('Atlas: http://127.0.0.1:3000'));
+}).listen(Number(process.env.ATLAS_PORT||3000),'127.0.0.1',function(){console.log(`Atlas: http://127.0.0.1:${this.address().port}`);});

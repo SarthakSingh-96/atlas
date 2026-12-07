@@ -30,13 +30,81 @@ Category filters follow Overture taxonomy paths rather than company-name keyword
 
 The release is discovered through Overture's public STAC catalog when the server initializes; the discovery cache lasts one day across restarts. If discovery is unavailable, the verified 2026-09-23.1 release is used. `GET /api/world/info` reports the current release. Tiles are read through at most four parallel workers per request, reused in memory, and stored in ignored `data/world/` files. Local cache storage grows as new areas are explored. There is no paid cloud account or API key for this data source. Internet access is required for uncached areas and map backgrounds. The public PMTiles archives are intended for data inspection; production serving requires a separate hosting plan or a locally managed copy.
 
-The dataset contains businesses **and other places**, such as institutions and amenities. It is not a complete worldwide company registry. Records can be missing, duplicated, stale, or closed. Vector-tile coordinates are approximate; source release, last-fetched date, and recorded operating status are shown in the detail panel. Imported company locations also appear in map-area results. Brand/branch association is supported when source evidence exists; full corporate hierarchies and live job listings are not connected.
+The dataset contains businesses **and other places**, such as institutions and amenities. It is not a complete worldwide company registry. Records can be missing, duplicated, stale, or closed. Vector-tile coordinates are approximate; source release, last-fetched date, and recorded operating status are shown in the detail panel. Imported company locations also appear in map-area results. Brand/branch association is supported when source evidence exists; full corporate hierarchies are not connected. Public job listings use the separate sources described below.
+
+## Job openings
+
+Company panels include a **Job openings** section. Location details show company-wide jobs with an optional **Matched to this address** filter. Search openings by keyword, source location text, and workplace type; results paginate in groups of 10. Job descriptions render as text and application links open the employer's website. Company location filters and job filters are independent.
+
+The first release supports published jobs from [Greenhouse](https://docs.greenhouse.io/job-board.html), [Lever](https://github.com/lever/postings-api), and [Ashby](https://developers.ashbyhq.com/docs/public-job-posting-api). These public listing endpoints need no employer API credentials. Only Ashby records marked `isListed: true` are imported. Lever follows every page and supports its global and EU hosts. A malformed response or incomplete snapshot preserves earlier jobs.
+
+Selecting a company with a recorded website checks for job sources once. Discovery follows careers links actually present on that site, including hosted-board embeds and API URLs, with at most eight pages and two link levels. It checks robots exclusions, upgrades recorded HTTP websites to HTTPS, validates public DNS addresses, and pins those addresses to outbound connections. **Find openings** retries discovery. **Add careers page** accepts a company careers page or a Greenhouse/Lever/Ashby board URL when automatic discovery cannot identify a supported source. Sources added directly retain that fact in their provenance. Job-source connections apply to the selected Atlas identity; name grouping does not verify corporate or franchise ownership.
+
+Discovery is bounded and does not execute third-party JavaScript. Custom careers frontends, unsupported hiring systems, missing websites, and private jobs require additional connectors or a directly supplied supported board. `unsupported`, `unconnected`, `pending`, `error`, `stale`, and successfully checked empty results have different statuses. An empty result does not establish that an employer is not hiring.
+
+Jobs, source mappings, source location evidence, and sync history persist in ignored `data/jobs.sqlite` files. The Atlas server refreshes connected sources every six hours while running, through two background workers. No company API or job feed is downloaded per branch. There is no scheduled refresh while both the server and standalone watcher are stopped. API reads use the stored snapshot; selecting a company can enqueue initial discovery. Failures keep saved openings visible. A job missing from a complete source snapshot is flagged immediately and closes only after another complete successful snapshot at least 24 hours later confirms it is still absent. Reappearing jobs reopen.
+
+Precise branch association requires a street number/address, city, country, a unique Atlas match, and source brand or reviewed identity evidence. City-only and unverified-name matches stay company-wide. Matching currently runs only when the complete Atlas company-location result fits within 100 records; larger employers retain company-wide listings. This avoids assigning a job to a branch based on a truncated candidate list. No approximate job pins are added to the map.
+
+Commands:
+
+```powershell
+npm run jobs:import -- discover "Company name" --company-id COMPANY_ID
+npm run jobs:import -- discover "Company name" --company-id COMPANY_ID --careers-url https://example.com/careers
+npm run jobs:import -- connect "Company name" https://jobs.lever.co/BOARD --company-id COMPANY_ID
+npm run jobs:import -- file data/job-sources.json
+npm run jobs:import -- check https://jobs.ashbyhq.com/BOARD
+npm run jobs:refresh
+npm run jobs:watch
+npm run jobs:import -- status
+```
+
+`data/job-sources.json` contains a reviewed MongoDB board mapping for the existing local company identity. A live check imported **432 MongoDB postings** on December 7, 2026 UTC; that count changes with source updates. MongoDB's custom careers frontend required its board URL to be supplied directly. The registry supports multiple boards per employer and bulk config imports process each employer once after registering its boards. Stored source posting IDs are namespaced by provider/board; identical canonical posting URLs combine in the display while retaining provenance. Different requisitions are never combined merely because their titles match.
+
+Read APIs: `GET /api/jobs?companyId=...&q=...&location=...&workplace=...&locationId=...&page=0&limit=10` and `GET /api/jobs/status`. `location` searches source text; `locationId` requires an established exact-address link. Same-origin `POST /api/jobs/discover` and `POST /api/jobs/refresh` accept `{companyId, company, website?, careersUrl?}` and return queue status immediately. Background jobs continue after closing a panel. Duplicate employer refresh requests coalesce, and manual requests have a 30-second cooldown.
+
+Run `npm test` for ingestion, persistence, expiration, matching, network-boundary, API, and stale-panel checks. With the MongoDB mapping imported and Chrome installed, `node scripts/verify-jobs-browser.mjs` checks real company selection, jobs pagination, keyword filters, application links, location filters, and back navigation using a temporary server/profile. It saves an ignored screenshot at `data/imports/jobs-browser.png`. Set `ATLAS_PORT` to run an additional server on a different local port.
+
+### Scanning all employers and local restaurants
+
+`jobs:refresh` refreshes **already connected sources**. Use the persistent bulk-discovery queue to find sources across the database:
+
+```powershell
+# Index company identities and available websites, without fetching websites.
+npm run jobs:bulk -- seed
+
+# Process the next 20 eligible employers; repeat to resume the queue.
+npm run jobs:bulk -- run --limit 20
+
+# Process every pending eligible employer, with two workers and per-host pacing.
+npm run jobs:bulk -- run --all
+
+# Start with restaurants in a chosen area.
+npm run jobs:bulk -- run --category restaurant --country US --city "New York" --limit 100
+
+# Review coverage and export per-employer results, website evidence, and errors.
+npm run jobs:bulk -- status
+npm run jobs:bulk -- report --output data/imports/job-coverage.jsonl
+
+# Retry failed websites in a bounded batch after addressing the failure.
+npm run jobs:bulk -- run --retry-errors --limit 20
+```
+
+The queue enumerates local SQLite company identities once per employer, grouping its branches together. Seeding also streams any imported global Parquet source files, recording a checkpoint after each completed file. Use `seed --local-only` to enumerate only the supplemental SQLite index. Rerun `seed`, or use `run --reseed`, when additional location data is imported. New records become eligible; completed checks retain their status. Global import checkpoints are based on release and source-file version. This reads the downloaded source files; it does not download the worldwide release.
+
+Queue state is persisted in ignored `data/job-discovery.sqlite` files. Successful, unsupported, missing-website, and review-required employers are skipped on the next run. Errors become eligible with `--retry-errors`; unsupported sources can be rechecked with `--retry-unsupported` after adding connectors. Ctrl+C stops new claims and finishes the active checks. A forcibly terminated worker's claims become available after its lease expires, normally within ten minutes. `--workers` accepts 1–4 workers, `--max-pages` accepts 1–8 pages per employer, and `--interval-ms` sets per-host pacing with a minimum of one second. A full run can take a long time and does not promise complete job coverage.
+
+Only usable employer websites are eligible for automatic discovery. Directory/social URLs are excluded. Multiple website domains for a name, or a website domain shared by unrelated Atlas identities, require review; a shared domain never proves corporate/franchise ownership. Such records can be connected using reviewed mappings in `data/job-sources.json` or the existing `connect` command. City/category/country filters use available source metadata and cannot include missing geographic fields.
+
+When discovery finds Harri, Culinary Agents, Workstream, Workday, iCIMS, Oracle Recruiting, Workable, or SmartRecruiters links, it saves those links as **additional connector needed**. The job panel offers the discovered careers link, and the bulk report records the platform and URL. These links are not imported as job listings. Independent restaurant careers pages, unsupported platforms, and offline hiring need additional connectors, an appropriate data feed, or employer-submitted openings. Every database entry is not necessarily an employer, and a failed or unsupported check never becomes a claim that a business is not hiring.
+
+A local seed on December 7, 2026 UTC enumerated **67,521 company/place groups**: 39,345 eligible websites, 10,701 review candidates, 17,474 without a usable employer website, and one connected employer with 432 jobs. Counts change as map exploration/imports add records. A two-restaurant live smoke check found a Culinary Agents hiring link for Altair Restaurant NYC; the other website exceeded the response-size cap. Neither result was reported as a successful empty job board.
 
 ## Company search
 
 `GET /api/company-suggestions?q=...` searches the global Parquet company catalogs plus the persistent supplemental SQLite database at `data/company-index.sqlite`. This endpoint matches company names only and prefers a single exact name when available. Names use accent-insensitive token matching. Addresses and category labels never generate suggestions. Grouping occurs before limiting results. Selecting a suggestion passes its stable `companyId` to the location endpoint. Branch lists sort all matching locations by distance before pagination. The supplemental index imports cached Overture tiles once, checkpoints file versions, and learns newly loaded map records. Published imports remain searchable across server restarts and do not require visiting their cities. Browser bookmarks and current-visit records remain a fallback.
 
-Company lookup searches the **full locally imported Overture Places release**, supplemental official/AllThePlaces imports, explored areas, and saved locations. During a new import, completed files become searchable immediately and responses identify partial coverage. This covers all usable named points in the imported source release; it does not establish that every real-world company and every office has a source record. No paid search API is required. Corporate size, funding, technologies, complete ownership hierarchies, and jobs need additional data. The main field searches company names; geographic filters belong in the company panel. The legacy `/api/search` endpoint remains available to API clients.
+Company lookup searches the **full locally imported Overture Places release**, supplemental official/AllThePlaces imports, explored areas, and saved locations. During a new import, completed files become searchable immediately and responses identify partial coverage. This covers all usable named points in the imported source release; it does not establish that every real-world company and every office has a source record. No paid search API is required. Corporate size, funding, technologies, and complete ownership hierarchies need additional data. Jobs use a separate employer-source registry. The main field searches company names; geographic filters belong in the company panel. The legacy `/api/search` endpoint remains available to API clients.
 
 `GET /api/companies?q=...&lat=...&lng=...&page=0&limit=50&sort=nearest` returns paginated locations for a company name or domain. Optional `companyId`, `exact=1`, `radiusKm`, `industry`, `location`, and `website=1` filters apply before sorting and pagination. The panel falls back to saved/current-visit records when the index has no matches or a request fails. `GET /api/data-status` reports actual stored counts, source counts, and completed imports.
 
@@ -75,7 +143,7 @@ Re-run `data:global` after interruptions to reuse completed files and resume par
 
 Company-name catalogs prefer an exact company name, then matching prefixes, with substring matching as a fallback. Selected-company queries use the point index when available; only requested source records are decoded for the default nearest-first list. More complex filters and supplemental-source duplicate checks read the selected company's source-row pointers, after applying any distance limit, rather than processing nested fields across the full release. Supplemental local records take precedence when IDs/source evidence overlap. Source-provided brand IDs associate branches. Exact-name records without brand evidence are also included, preserve their original source identity, and display **company affiliation unverified** in the list and details. Differently identified brands remain separate. Name matching does not prove shared ownership. Overture's [coverage and source documentation](https://docs.overturemaps.org/guides/places/) describes missing, stale, and misclassified records and the distinction between companies and other places. The app cannot guarantee a complete corporate-office inventory solely from this dataset.
 
-`/api/data-status` exposes the actual global `status`, `records`, `completedFiles`, and `totalFiles`. Company responses use `scope: global-release` after completion or `global-import-in-progress` while files are importing. The right-side panel displays this coverage. Autocomplete and branch searches use separate query queues, abandoned requests are canceled, and map records are indexed in small batches to keep other requests responsive. Optional corporate enrichment, job APIs, and arbitrary company-site crawling remain separate work.
+`/api/data-status` exposes the actual global `status`, `records`, `completedFiles`, and `totalFiles`. Company responses use `scope: global-release` after completion or `global-import-in-progress` while files are importing. The right-side panel displays this coverage. Autocomplete and branch searches use separate query queues, abandoned requests are canceled, and map records are indexed in small batches to keep other requests responsive. Optional corporate enrichment and unrestricted company-site crawling remain separate work. Bounded careers discovery and supported public job APIs are available through the jobs importer.
 
 For companies absent from those sources, add a reviewed source adapter alongside `googleOffices` in `import-adapters.mjs`, targeting an official office/store directory or structured feed. Normalized JSON imports require `id`, `company`, numeric `lat`/`lng`, and should include address, source URL, source/release dates, and license. Supply `brandWikidata` when supported by source evidence, or a reviewed `verifiedCompanyId` from an adapter. Records without usable coordinates stay unresolved rather than creating misleading map pins. Refreshes are manual; scheduling and company-specific adapters require further configuration.
 
